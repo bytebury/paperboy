@@ -8,13 +8,51 @@ Paperboy follows the same pattern as [geodude](https://github.com/bytebury/geodu
 - an **HTTP microservice** that owns your SMTP credentials and sends mail, and
 - a **Rust client crate** (SDK) that other services use to ask it to send mail.
 
-The pattern is: deploy one paperboy server somewhere, then (eventually)
+The pattern is: deploy one paperboy server somewhere, then
 `cargo add paperboy` in every other Rust service that needs to send email. The
 server keeps the SMTP credentials in one place; clients just make HTTP calls.
 
-> **Status:** the server (this crate's `server` feature) is implemented. The
-> client SDK is scaffolded behind the `client` feature and will land later,
-> mirroring geodude's `client.rs`.
+## Client usage (SDK)
+
+```toml
+[dependencies]
+paperboy = "0.1"  # client by default; no need to disable anything
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```
+
+Point at your server once and send mail from anywhere:
+
+```rust
+paperboy::setup("https://paperboy.example.com", "super-secret-token")?;
+
+let email = paperboy::SendEmailRequest::new(
+    "Hello from paperboy",
+    "This one's plain text.",
+    ["alice@example.com", "Bob <bob@example.com>"],
+);
+paperboy::send(&email).await?;
+```
+
+Or let it read the URL and token from the environment (`PAPERBOY_URL` and
+`PAPERBOY_API_TOKEN`):
+
+```rust
+let email = paperboy::SendEmailRequest::new("Hi", "<h1>Hello!</h1>", ["bob@example.com"])
+    .html(true)
+    .cc(["carol@example.com"])
+    .attach(paperboy::Attachment::new(
+        "invoice.pdf",
+        "application/pdf",
+        base64_encoded_bytes,
+    ));
+
+paperboy::send(&email).await?; // reads PAPERBOY_URL / PAPERBOY_API_TOKEN
+```
+
+`send` lazily falls back to `PAPERBOY_URL` / `PAPERBOY_API_TOKEN` on first call,
+so for the env-only path you can skip `setup()` entirely. For multiple servers
+or finer control over the `reqwest::Client`, use `paperboy::Client::new(url, token)`
+directly.
 
 ## API
 
@@ -100,7 +138,7 @@ is gitignored so credentials never get committed.
 
 | Feature  | Default | Purpose                                                                             |
 | -------- | ------- | ----------------------------------------------------------------------------------- |
-| `client` | yes     | Reserved for the HTTP client SDK (lands later). Pulls in `reqwest` + `serde_json`.  |
+| `client` | yes     | Builds the HTTP client SDK (`reqwest` + `serde_json`).                               |
 | `server` | no      | Builds the paperboy server binary; pulls in axum, tokio, tracing, dotenvy, lettre.  |
 
 Run the server locally with `cargo run --no-default-features --features server`.
@@ -130,3 +168,11 @@ above in your platform's variables/secrets configuration:
 docker build -t paperboy .
 docker run -p 8080:8080 --env-file .env paperboy
 ```
+
+## Publishing the SDK
+
+The client SDK is published to [crates.io](https://crates.io/crates/paperboy) so
+other services can `cargo add paperboy`. See [PUBLISHING.md](PUBLISHING.md) for
+the full release checklist; in short, push a `v*` tag and the
+[`release` workflow](.github/workflows/release.yml) runs `cargo publish` for you
+(it needs a `CARGO_REGISTRY_TOKEN` repository secret).
