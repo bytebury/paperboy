@@ -1,0 +1,40 @@
+[package]
+name = "paperboy"
+version = "0.1.0"
+edition = "2024"
+description = "SDK for paperboy, a microservice that sends emails on your behalf over SMTP."
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+# Client feature (SDK) — wired up like geodude's, but the client itself lands later.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"], optional = true }
+serde_json = { version = "1", optional = true }
+
+# Server feature
+axum = { version = "0.8", optional = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync"], optional = true }
+dotenvy = { version = "0.15", optional = true }
+tracing = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }
+lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1", "tokio1-rustls-tls"], optional = true }
+base64 = { version = "0.22", optional = true }
+
+[features]
+default = ["client"]
+client = ["dep:reqwest", "dep:serde_json"]
+server = [
+    "dep:axum",
+    "dep:tokio",
+    "dep:dotenvy",
+    "dep:tracing",
+    "dep:tracing-subscriber",
+    "dep:lettre",
+    "dep:base64",
+]
+
+[[bin]]
+name = "paperboy"
+path = "src/main.rs"
+required-features = ["server"]
