@@ -1,8 +1,8 @@
-# Publishing paperboy to crates.io
+# Publishing mailman to crates.io
 
 This crate is set up to publish the **client SDK** to [crates.io](https://crates.io)
-so other Rust services can `cargo add paperboy`. The default feature is `client`,
-so a plain `cargo add paperboy` pulls in only the lightweight HTTP client — none
+so other Rust services can `cargo add mailman`. The default feature is `client`,
+so a plain `cargo add mailman` pulls in only the lightweight HTTP client — none
 of the server's axum/lettre/tokio dependencies.
 
 ## One-time setup
@@ -10,7 +10,7 @@ of the server's axum/lettre/tokio dependencies.
 1. **Have a crates.io account.** Sign in at <https://crates.io> with GitHub.
 2. **Create an API token.** Go to <https://crates.io/settings/tokens>, create a
    token scoped to `publish-new` and `publish-update` (you can also scope it to
-   the `paperboy` crate once it exists).
+   the `mailman` crate once it exists).
 3. **Log in locally:**
 
    ```sh
@@ -85,7 +85,7 @@ git tag v0.1.0 && git push --tags
 
 ## After publishing
 
-- Docs build automatically at <https://docs.rs/paperboy>. The
+- Docs build automatically at <https://docs.rs/mailman>. The
   `[package.metadata.docs.rs]` section pins docs.rs to the default (`client`)
   feature so the published docs match what consumers get.
-- The badge/landing page lives at <https://crates.io/crates/paperboy>.
+- The badge/landing page lives at <https://crates.io/crates/mailman>.

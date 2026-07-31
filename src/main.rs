@@ -16,15 +16,15 @@ use lettre::{
     message::{Mailbox, Message, MultiPart, SinglePart, header::ContentType},
     transport::smtp::authentication::Credentials,
 };
-use paperboy::{ErrorResponse, SendEmailRequest, SendEmailResponse};
+use mailman::{ErrorResponse, SendEmailRequest, SendEmailResponse};
 
 struct AppState {
     mailer: AsyncSmtpTransport<Tokio1Executor>,
     default_from: Option<Mailbox>,
-    token: String,
+    token: Option<String>,
 }
 
-/// How paperboy negotiates TLS with the SMTP server. Configured via
+/// How mailman negotiates TLS with the SMTP server. Configured via
 /// `SMTP_ENCRYPTION`.
 enum Encryption {
     /// Connect in the clear, then upgrade with STARTTLS (typically port 587).
@@ -46,10 +46,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .init();
 
-    let token = env::var("PAPERBOY_API_TOKEN")
+    let require_api_token = env::var("MAILMAN_REQUIRE_API_TOKEN")
         .ok()
-        .filter(|s| !s.is_empty())
-        .ok_or("PAPERBOY_API_TOKEN must be set to protect the /send endpoint")?;
+        .map(|value| parse_bool("MAILMAN_REQUIRE_API_TOKEN", &value))
+        .transpose()?
+        .unwrap_or(true);
+    let token = if require_api_token {
+        Some(
+            env::var("MAILMAN_API_TOKEN")
+                .ok()
+                .filter(|s| !s.is_empty())
+                .ok_or("MAILMAN_API_TOKEN must be set when MAILMAN_REQUIRE_API_TOKEN is true")?,
+        )
+    } else {
+        tracing::warn!("API token authentication is disabled");
+        None
+    };
 
     let host = env::var("SMTP_HOST").map_err(|_| "SMTP_HOST must be set")?;
     let smtp_port: u16 = env::var("SMTP_PORT")
@@ -130,6 +142,16 @@ async fn health() -> &'static str {
     "ok"
 }
 
+fn parse_bool(name: &str, value: &str) -> Result<bool, String> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "true" | "1" | "yes" | "on" => Ok(true),
+        "false" | "0" | "no" | "off" => Ok(false),
+        _ => Err(format!(
+            "{name} must be one of true, false, 1, 0, yes, no, on, or off"
+        )),
+    }
+}
+
 async fn log_requests(req: Request, next: Next) -> Response {
     let method = req.method().clone();
     let uri = req.uri().clone();
@@ -138,20 +160,24 @@ async fn log_requests(req: Request, next: Next) -> Response {
     response
 }
 
-/// Rejects any request that doesn't present `Authorization: Bearer <token>`
-/// matching `PAPERBOY_API_TOKEN`.
+/// When token authentication is enabled, rejects requests without an
+/// `Authorization: Bearer <token>` header matching `MAILMAN_API_TOKEN`.
 async fn require_token(
     State(state): State<Arc<AppState>>,
     req: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
+    let Some(expected) = state.token.as_deref() else {
+        return Ok(next.run(req).await);
+    };
+
     let provided = req
         .headers()
         .get(AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "));
 
-    if provided != Some(state.token.as_str()) {
+    if provided != Some(expected) {
         return Err(ApiError::new(
             StatusCode::UNAUTHORIZED,
             "invalid or missing bearer token",
@@ -159,6 +185,22 @@ async fn require_token(
     }
 
     Ok(next.run(req).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_bool;
+
+    #[test]
+    fn parses_boolean_environment_values() {
+        for value in ["true", "TRUE", "1", "yes", "on"] {
+            assert_eq!(parse_bool("FLAG", value), Ok(true));
+        }
+        for value in ["false", "FALSE", "0", "no", "off"] {
+            assert_eq!(parse_bool("FLAG", value), Ok(false));
+        }
+        assert!(parse_bool("FLAG", "sometimes").is_err());
+    }
 }
 
 async fn send(

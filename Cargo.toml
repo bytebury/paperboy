@@ -1,14 +1,14 @@
 [package]
-name = "paperboy"
+name = "mailman"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
-description = "SDK for paperboy, a microservice that sends emails on your behalf over SMTP."
+description = "SDK for mailman, a microservice that sends emails on your behalf over SMTP."
 license = "MIT"
 readme = "README.md"
-repository = "https://github.com/bytebury/paperboy"
-homepage = "https://github.com/bytebury/paperboy"
-documentation = "https://docs.rs/paperboy"
+repository = "https://github.com/bytebury/mailman"
+homepage = "https://github.com/bytebury/mailman"
+documentation = "https://docs.rs/mailman"
 keywords = ["email", "smtp", "sdk", "microservice", "client"]
 categories = ["email", "api-bindings", "web-programming::http-client"]
 exclude = ["/.github", "/Dockerfile", "/dev.sh"]
@@ -48,6 +48,6 @@ server = [
 ]
 
 [[bin]]
-name = "paperboy"
+name = "mailman"
 path = "src/main.rs"
 required-features = ["server"]

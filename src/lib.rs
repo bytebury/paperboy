@@ -1,7 +1,7 @@
-//! Rust client SDK for [paperboy](https://github.com/bytebury/paperboy), a
+//! Rust client SDK for [mailman](https://github.com/bytebury/mailman), a
 //! microservice that sends emails on your behalf over SMTP.
 //!
-//! Paperboy ships as two things, mirroring
+//! Mailman ships as two things, mirroring
 //! [geodude](https://github.com/bytebury/geodude):
 //!
 //! - an **HTTP microservice** that owns the SMTP credentials and sends mail, and
@@ -10,27 +10,27 @@
 //!
 //! # Quickstart
 //!
-//! Point at your paperboy server once, then send mail from anywhere:
+//! Point at your mailman server once, then send mail from anywhere:
 //!
 //! ```no_run
-//! # async fn run() -> Result<(), paperboy::Error> {
-//! paperboy::setup("https://paperboy.example.com", "super-secret-token")?;
+//! # async fn run() -> Result<(), mailman::Error> {
+//! mailman::setup("https://mailman.example.com", "super-secret-token")?;
 //!
-//! let email = paperboy::SendEmailRequest::new(
-//!     "Hello from paperboy",
+//! let email = mailman::SendEmailRequest::new(
+//!     "Hello from mailman",
 //!     "This one's plain text.",
 //!     ["alice@example.com"],
 //! );
-//! paperboy::send(&email).await?;
+//! mailman::send(&email).await?;
 //! # Ok(()) }
 //! ```
 //!
-//! Or read the URL and token from the environment (`PAPERBOY_URL` and
-//! `PAPERBOY_API_TOKEN`):
+//! Or read the URL and token from the environment (`MAILMAN_URL` and
+//! `MAILMAN_API_TOKEN`):
 //!
 //! ```no_run
-//! # async fn run() -> Result<(), paperboy::Error> {
-//! let email = paperboy::SendEmailRequest::new(
+//! # async fn run() -> Result<(), mailman::Error> {
+//! let email = mailman::SendEmailRequest::new(
 //!     "Hello",
 //!     "<h1>Hi!</h1>",
 //!     ["bob@example.com"],
@@ -38,9 +38,9 @@
 //! .html(true)
 //! .cc(["carol@example.com"]);
 //!
-//! // `send` lazily falls back to PAPERBOY_URL / PAPERBOY_API_TOKEN on first
+//! // `send` lazily falls back to MAILMAN_URL / MAILMAN_API_TOKEN on first
 //! // call, so the env-only path can skip the init call entirely.
-//! paperboy::send(&email).await?;
+//! mailman::send(&email).await?;
 //! # Ok(()) }
 //! ```
 //!
@@ -85,7 +85,7 @@ impl SendEmailRequest {
     /// Start a plain-text email to one or more recipients.
     ///
     /// ```
-    /// let email = paperboy::SendEmailRequest::new(
+    /// let email = mailman::SendEmailRequest::new(
     ///     "Subject",
     ///     "Body text",
     ///     ["alice@example.com", "Bob <bob@example.com>"],
@@ -171,17 +171,17 @@ pub struct SendEmailResponse {
     pub message: String,
 }
 
-/// The JSON returned by paperboy on error: `{"error": "..."}`.
+/// The JSON returned by mailman on error: `{"error": "..."}`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ErrorResponse {
     pub error: String,
 }
 
-/// Errors returned by the paperboy client.
+/// Errors returned by the mailman client.
 #[derive(Debug)]
 pub enum Error {
     /// No process-global client has been configured and the environment does
-    /// not supply `PAPERBOY_URL` / `PAPERBOY_API_TOKEN`.
+    /// not supply `MAILMAN_URL` / `MAILMAN_API_TOKEN`.
     NotConfigured,
     /// The supplied base URL could not be parsed.
     InvalidUrl(String),
@@ -198,16 +198,16 @@ impl std::fmt::Display for Error {
         match self {
             Self::NotConfigured => write!(
                 f,
-                "paperboy is not configured; call paperboy::setup() or set PAPERBOY_URL and PAPERBOY_API_TOKEN"
+                "mailman is not configured; call mailman::setup() or set MAILMAN_URL and MAILMAN_API_TOKEN"
             ),
-            Self::InvalidUrl(s) => write!(f, "invalid paperboy URL: {s}"),
+            Self::InvalidUrl(s) => write!(f, "invalid mailman URL: {s}"),
             #[cfg(feature = "client")]
             Self::Http(e) => write!(f, "http error: {e}"),
             Self::Status { status, message } => {
                 if message.is_empty() {
-                    write!(f, "paperboy server returned {status}")
+                    write!(f, "mailman server returned {status}")
                 } else {
-                    write!(f, "paperboy server returned {status}: {message}")
+                    write!(f, "mailman server returned {status}: {message}")
                 }
             }
         }

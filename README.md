@@ -1,76 +1,77 @@
-# paperboy 📰
+# mailman 📰
 
 A microservice you can use to send emails on your behalf, written in Rust on
 top of [lettre](https://github.com/lettre/lettre) and [axum](https://github.com/tokio-rs/axum).
 
-Paperboy follows the same pattern as [geodude](https://github.com/bytebury/geodude):
+Mailman follows the same pattern as [geodude](https://github.com/bytebury/geodude):
 
 - an **HTTP microservice** that owns your SMTP credentials and sends mail, and
 - a **Rust client crate** (SDK) that other services use to ask it to send mail.
 
-The pattern is: deploy one paperboy server somewhere, then
-`cargo add paperboy` in every other Rust service that needs to send email. The
+The pattern is: deploy one mailman server somewhere, then
+`cargo add mailman` in every other Rust service that needs to send email. The
 server keeps the SMTP credentials in one place; clients just make HTTP calls.
 
 ## Client usage (SDK)
 
 ```toml
 [dependencies]
-paperboy = "0.1"  # client by default; no need to disable anything
+mailman = "0.1"  # client by default; no need to disable anything
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
 Point at your server once and send mail from anywhere:
 
 ```rust
-paperboy::setup("https://paperboy.example.com", "super-secret-token")?;
+mailman::setup("https://mailman.example.com", "super-secret-token")?;
 
-let email = paperboy::SendEmailRequest::new(
-    "Hello from paperboy",
+let email = mailman::SendEmailRequest::new(
+    "Hello from mailman",
     "This one's plain text.",
     ["alice@example.com", "Bob <bob@example.com>"],
 );
-paperboy::send(&email).await?;
+mailman::send(&email).await?;
 ```
 
-Or let it read the URL and token from the environment (`PAPERBOY_URL` and
-`PAPERBOY_API_TOKEN`):
+Or let it read the URL and token from the environment (`MAILMAN_URL` and
+`MAILMAN_API_TOKEN`):
 
 ```rust
-let email = paperboy::SendEmailRequest::new("Hi", "<h1>Hello!</h1>", ["bob@example.com"])
+let email = mailman::SendEmailRequest::new("Hi", "<h1>Hello!</h1>", ["bob@example.com"])
     .html(true)
     .cc(["carol@example.com"])
-    .attach(paperboy::Attachment::new(
+    .attach(mailman::Attachment::new(
         "invoice.pdf",
         "application/pdf",
         base64_encoded_bytes,
     ));
 
-paperboy::send(&email).await?; // reads PAPERBOY_URL / PAPERBOY_API_TOKEN
+mailman::send(&email).await?; // reads MAILMAN_URL / MAILMAN_API_TOKEN
 ```
 
-`send` lazily falls back to `PAPERBOY_URL` / `PAPERBOY_API_TOKEN` on first call,
+`send` lazily falls back to `MAILMAN_URL` / `MAILMAN_API_TOKEN` on first call,
 so for the env-only path you can skip `setup()` entirely. For multiple servers
-or finer control over the `reqwest::Client`, use `paperboy::Client::new(url, token)`
+or finer control over the `reqwest::Client`, use `mailman::Client::new(url, token)`
 directly.
 
 ## API
 
 ### `POST /send`
 
-Protected by a bearer token. Send the shared secret from `PAPERBOY_API_TOKEN`
-as `Authorization: Bearer <token>`.
+Bearer-token authentication is enabled by default. Send the shared secret from
+`MAILMAN_API_TOKEN` as `Authorization: Bearer <token>`. Set
+`MAILMAN_REQUIRE_API_TOKEN=false` to make the endpoint unauthenticated.
 
 Request body:
 
 ```json
 {
-  "subject": "Hello from paperboy",
+  "subject": "Hello from mailman",
   "body": "<h1>Hi!</h1><p>This one is HTML.</p>",
   "html": true,
   "to": ["alice@example.com", "Bob <bob@example.com>"],
   "cc": ["carol@example.com"],
-  "from": "Paperboy <noreply@example.com>",
+  "from": "Mailman <noreply@example.com>",
   "attachments": [
     {
       "filename": "invoice.pdf",
@@ -95,11 +96,11 @@ Example:
 
 ```sh
 curl -X POST http://localhost:8080/send \
-  -H "Authorization: Bearer $PAPERBOY_API_TOKEN" \
+  -H "Authorization: Bearer $MAILMAN_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "subject": "Hello",
-    "body": "Sent by paperboy.",
+    "body": "Sent by mailman.",
     "to": ["alice@example.com", "bob@example.com"]
   }'
 ```
@@ -123,23 +124,24 @@ All configuration is via environment variables. For local development, copy
 them into a `.env` file — `dev.sh` generates a template on first run, and `.env`
 is gitignored so credentials never get committed.
 
-| Variable             | Required | Default    | Purpose                                                                |
-| -------------------- | -------- | ---------- | ---------------------------------------------------------------------- |
-| `PAPERBOY_API_TOKEN` | yes      | —          | Shared secret required as `Authorization: Bearer <token>` on `/send`.  |
-| `SMTP_HOST`          | yes      | —          | SMTP server hostname.                                                  |
-| `SMTP_PORT`          | no       | `587`      | SMTP server port.                                                      |
-| `SMTP_USERNAME`      | no       | —          | SMTP username. Omit (with `SMTP_PASSWORD`) to send unauthenticated.    |
-| `SMTP_PASSWORD`      | no       | —          | SMTP password.                                                         |
-| `SMTP_FROM`          | no\*     | —          | Default From address. \*Required unless every request supplies `from`. |
-| `SMTP_ENCRYPTION`    | no       | `starttls` | `starttls` (587), `tls` (465), or `none` (local relay only).          |
-| `PORT`               | no       | `8080`     | Port the HTTP server listens on.                                       |
+| Variable                    | Required    | Default    | Purpose                                                                 |
+| --------------------------- | ----------- | ---------- | ----------------------------------------------------------------------- |
+| `MAILMAN_REQUIRE_API_TOKEN` | no          | `true`     | Whether `/send` requires bearer-token authentication.                   |
+| `MAILMAN_API_TOKEN`         | conditional | —          | Shared secret; required when `MAILMAN_REQUIRE_API_TOKEN` is true.        |
+| `SMTP_HOST`                 | yes         | —          | SMTP server hostname.                                                   |
+| `SMTP_PORT`                 | no          | `587`      | SMTP server port.                                                       |
+| `SMTP_USERNAME`             | no          | —          | SMTP username. Omit (with `SMTP_PASSWORD`) to send unauthenticated.     |
+| `SMTP_PASSWORD`             | no          | —          | SMTP password.                                                          |
+| `SMTP_FROM`                 | no\*        | —          | Default From address. \*Required unless every request supplies `from`.  |
+| `SMTP_ENCRYPTION`           | no          | `starttls` | `starttls` (587), `tls` (465), or `none` (local relay only).            |
+| `PORT`                      | no          | `8080`     | Port the HTTP server listens on.                                        |
 
 ## Cargo features
 
-| Feature  | Default | Purpose                                                                             |
-| -------- | ------- | ----------------------------------------------------------------------------------- |
-| `client` | yes     | Builds the HTTP client SDK (`reqwest` + `serde_json`).                               |
-| `server` | no      | Builds the paperboy server binary; pulls in axum, tokio, tracing, dotenvy, lettre.  |
+| Feature  | Default | Purpose                                                                            |
+| -------- | ------- | ---------------------------------------------------------------------------------- |
+| `client` | yes     | Builds the HTTP client SDK (`reqwest` + `serde_json`).                              |
+| `server` | no      | Builds the mailman server binary; pulls in axum, tokio, tracing, dotenvy, lettre.  |
 
 Run the server locally with `cargo run --no-default-features --features server`.
 The Dockerfile and `dev.sh` already pass these flags.
@@ -161,18 +163,18 @@ cargo build --release --no-default-features --features server
 
 ## Deploying
 
-Paperboy ships as a Docker image. Build it and set the environment variables
+Mailman ships as a Docker image. Build it and set the environment variables
 above in your platform's variables/secrets configuration:
 
 ```sh
-docker build -t paperboy .
-docker run -p 8080:8080 --env-file .env paperboy
+docker build -t mailman .
+docker run -p 8080:8080 --env-file .env mailman
 ```
 
 ## Publishing the SDK
 
-The client SDK is published to [crates.io](https://crates.io/crates/paperboy) so
-other services can `cargo add paperboy`. See [PUBLISHING.md](PUBLISHING.md) for
+The client SDK is published to [crates.io](https://crates.io/crates/mailman) so
+other services can `cargo add mailman`. See [PUBLISHING.md](PUBLISHING.md) for
 the full release checklist; in short, push a `v*` tag and the
 [`release` workflow](.github/workflows/release.yml) runs `cargo publish` for you
 (it needs a `CARGO_REGISTRY_TOKEN` repository secret).

@@ -5,9 +5,9 @@ use reqwest::{IntoUrl, Url};
 
 use crate::{Error, SendEmailRequest, SendEmailResponse};
 
-/// HTTP client for a paperboy server.
+/// HTTP client for a mailman server.
 ///
-/// Carries the bearer token paperboy requires on `POST /send`, so a single
+/// Carries the bearer token mailman requires on `POST /send`, so a single
 /// client can be cloned and shared across your application.
 #[derive(Debug, Clone)]
 pub struct Client {
@@ -17,7 +17,7 @@ pub struct Client {
 }
 
 impl Client {
-    /// Construct a client pointed at `base_url` (e.g. `https://paperboy.example.com`)
+    /// Construct a client pointed at `base_url` (e.g. `https://mailman.example.com`)
     /// using `token` as the `Authorization: Bearer` secret.
     pub fn new<U: IntoUrl>(base_url: U, token: impl Into<String>) -> Result<Self, Error> {
         Self::with_http(reqwest::Client::new(), base_url, token)
@@ -70,7 +70,7 @@ impl Client {
     }
 }
 
-/// The paperboy server's error responses look like `{"error":"..."}`. Pull the
+/// The mailman server's error responses look like `{"error":"..."}`. Pull the
 /// inner string out when present; otherwise return the body verbatim.
 fn extract_error_message(body: &str) -> String {
     serde_json::from_str::<crate::ErrorResponse>(body)
@@ -88,11 +88,11 @@ pub fn setup<U: IntoUrl>(base_url: U, token: impl Into<String>) -> Result<(), Er
     Ok(())
 }
 
-/// Configure the process-global client by reading `PAPERBOY_URL` and
-/// `PAPERBOY_API_TOKEN`.
+/// Configure the process-global client by reading `MAILMAN_URL` and
+/// `MAILMAN_API_TOKEN`.
 pub fn from_env() -> Result<(), Error> {
-    let url = env::var("PAPERBOY_URL").map_err(|_| Error::NotConfigured)?;
-    let token = env::var("PAPERBOY_API_TOKEN").map_err(|_| Error::NotConfigured)?;
+    let url = env::var("MAILMAN_URL").map_err(|_| Error::NotConfigured)?;
+    let token = env::var("MAILMAN_API_TOKEN").map_err(|_| Error::NotConfigured)?;
     setup(url, token)
 }
 
@@ -102,7 +102,7 @@ pub fn configured_url() -> Option<&'static Url> {
 }
 
 /// Send an email via the process-global client. Lazily initializes from
-/// `PAPERBOY_URL` / `PAPERBOY_API_TOKEN` on first call if not already
+/// `MAILMAN_URL` / `MAILMAN_API_TOKEN` on first call if not already
 /// configured.
 pub async fn send(req: &SendEmailRequest) -> Result<SendEmailResponse, Error> {
     let client = match GLOBAL.get() {
