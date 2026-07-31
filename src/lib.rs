@@ -1,24 +1,63 @@
-//! Shared types for [paperboy](https://github.com/bytebury/paperboy), a
+//! Rust client SDK for [paperboy](https://github.com/bytebury/paperboy), a
 //! microservice that sends emails on your behalf over SMTP.
 //!
-//! Paperboy ships (eventually) as two things, mirroring geodude:
+//! Paperboy ships as two things, mirroring
+//! [geodude](https://github.com/bytebury/geodude):
 //!
 //! - an **HTTP microservice** that owns the SMTP credentials and sends mail, and
-//! - a **Rust client crate** that other services use to ask it to send mail.
+//! - a **Rust client crate** (this crate's default `client` feature) that other
+//!   services use to ask it to send mail.
 //!
-//! For now only the server exists. This module holds the request/response
-//! shapes that both halves speak, so the client SDK can reuse them when it
-//! lands behind the `client` feature (see geodude's `client.rs` for the
-//! pattern it will follow).
+//! # Quickstart
+//!
+//! Point at your paperboy server once, then send mail from anywhere:
+//!
+//! ```no_run
+//! # async fn run() -> Result<(), paperboy::Error> {
+//! paperboy::setup("https://paperboy.example.com", "super-secret-token")?;
+//!
+//! let email = paperboy::SendEmailRequest::new(
+//!     "Hello from paperboy",
+//!     "This one's plain text.",
+//!     ["alice@example.com"],
+//! );
+//! paperboy::send(&email).await?;
+//! # Ok(()) }
+//! ```
+//!
+//! Or read the URL and token from the environment (`PAPERBOY_URL` and
+//! `PAPERBOY_API_TOKEN`):
+//!
+//! ```no_run
+//! # async fn run() -> Result<(), paperboy::Error> {
+//! let email = paperboy::SendEmailRequest::new(
+//!     "Hello",
+//!     "<h1>Hi!</h1>",
+//!     ["bob@example.com"],
+//! )
+//! .html(true)
+//! .cc(["carol@example.com"]);
+//!
+//! // `send` lazily falls back to PAPERBOY_URL / PAPERBOY_API_TOKEN on first
+//! // call, so the env-only path can skip the init call entirely.
+//! paperboy::send(&email).await?;
+//! # Ok(()) }
+//! ```
+//!
+//! For multiple servers or finer control over the `reqwest::Client`, construct a
+//! [`Client`] directly with [`Client::new`] or [`Client::with_http`].
 
 use serde::{Deserialize, Serialize};
 
 /// A request to send an email. This is the JSON body of `POST /send`.
 ///
+/// Build one with [`SendEmailRequest::new`] and the chainable setters, or
+/// construct the struct literal directly — every field is public.
+///
 /// `to` is required and may contain many recipients; `cc` and `attachments`
 /// default to empty when omitted. Each address accepts either a bare email
 /// (`alice@example.com`) or a named mailbox (`Alice <alice@example.com>`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SendEmailRequest {
     /// The email subject line.
     pub subject: String,
@@ -42,6 +81,62 @@ pub struct SendEmailRequest {
     pub html: bool,
 }
 
+impl SendEmailRequest {
+    /// Start a plain-text email to one or more recipients.
+    ///
+    /// ```
+    /// let email = paperboy::SendEmailRequest::new(
+    ///     "Subject",
+    ///     "Body text",
+    ///     ["alice@example.com", "Bob <bob@example.com>"],
+    /// );
+    /// assert_eq!(email.to.len(), 2);
+    /// ```
+    pub fn new<S, B, T, I>(subject: S, body: B, to: I) -> Self
+    where
+        S: Into<String>,
+        B: Into<String>,
+        T: Into<String>,
+        I: IntoIterator<Item = T>,
+    {
+        Self {
+            subject: subject.into(),
+            body: body.into(),
+            to: to.into_iter().map(Into::into).collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Set the carbon-copy recipients.
+    pub fn cc<T, I>(mut self, cc: I) -> Self
+    where
+        T: Into<String>,
+        I: IntoIterator<Item = T>,
+    {
+        self.cc = cc.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Override the From address for this message (otherwise the server's
+    /// `SMTP_FROM` is used).
+    pub fn from(mut self, from: impl Into<String>) -> Self {
+        self.from = Some(from.into());
+        self
+    }
+
+    /// Send `body` as `text/html` instead of plain text.
+    pub fn html(mut self, html: bool) -> Self {
+        self.html = html;
+        self
+    }
+
+    /// Add a file attachment.
+    pub fn attach(mut self, attachment: Attachment) -> Self {
+        self.attachments.push(attachment);
+        self
+    }
+}
+
 /// A single file attachment. `content` is the file's bytes encoded as standard
 /// (RFC 4648) base64.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,6 +147,21 @@ pub struct Attachment {
     pub content_type: String,
     /// The attachment's bytes, base64-encoded.
     pub content: String,
+}
+
+impl Attachment {
+    /// Build an attachment from already-base64-encoded `content`.
+    pub fn new(
+        filename: impl Into<String>,
+        content_type: impl Into<String>,
+        content: impl Into<String>,
+    ) -> Self {
+        Self {
+            filename: filename.into(),
+            content_type: content_type.into(),
+            content: content.into(),
+        }
+    }
 }
 
 /// The JSON returned by `POST /send` on success.
@@ -66,3 +176,55 @@ pub struct SendEmailResponse {
 pub struct ErrorResponse {
     pub error: String,
 }
+
+/// Errors returned by the paperboy client.
+#[derive(Debug)]
+pub enum Error {
+    /// No process-global client has been configured and the environment does
+    /// not supply `PAPERBOY_URL` / `PAPERBOY_API_TOKEN`.
+    NotConfigured,
+    /// The supplied base URL could not be parsed.
+    InvalidUrl(String),
+    /// The underlying HTTP request failed (connection, TLS, timeout, …).
+    #[cfg(feature = "client")]
+    Http(reqwest::Error),
+    /// The server responded with a non-success status. `message` is the
+    /// server's `{"error": "..."}` text when present, otherwise the raw body.
+    Status { status: u16, message: String },
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotConfigured => write!(
+                f,
+                "paperboy is not configured; call paperboy::setup() or set PAPERBOY_URL and PAPERBOY_API_TOKEN"
+            ),
+            Self::InvalidUrl(s) => write!(f, "invalid paperboy URL: {s}"),
+            #[cfg(feature = "client")]
+            Self::Http(e) => write!(f, "http error: {e}"),
+            Self::Status { status, message } => {
+                if message.is_empty() {
+                    write!(f, "paperboy server returned {status}")
+                } else {
+                    write!(f, "paperboy server returned {status}: {message}")
+                }
+            }
+        }
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            #[cfg(feature = "client")]
+            Self::Http(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(feature = "client")]
+mod client;
+#[cfg(feature = "client")]
+pub use client::{Client, configured_url, from_env, send, setup};
