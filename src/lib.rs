@@ -58,6 +58,7 @@ use serde::{Deserialize, Serialize};
 /// default to empty when omitted. Each address accepts either a bare email
 /// (`alice@example.com`) or a named mailbox (`Alice <alice@example.com>`).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "server", derive(utoipa::ToSchema))]
 pub struct SendEmailRequest {
     /// The email subject line.
     pub subject: String,
@@ -140,6 +141,7 @@ impl SendEmailRequest {
 /// A single file attachment. `content` is the file's bytes encoded as standard
 /// (RFC 4648) base64.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "server", derive(utoipa::ToSchema))]
 pub struct Attachment {
     /// The filename shown to the recipient, e.g. `invoice.pdf`.
     pub filename: String,
@@ -166,6 +168,7 @@ impl Attachment {
 
 /// The JSON returned by `POST /send` on success.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "server", derive(utoipa::ToSchema))]
 pub struct SendEmailResponse {
     pub status: String,
     pub message: String,
@@ -173,6 +176,7 @@ pub struct SendEmailResponse {
 
 /// The JSON returned by mailman on error: `{"error": "..."}`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "server", derive(utoipa::ToSchema))]
 pub struct ErrorResponse {
     pub error: String,
 }

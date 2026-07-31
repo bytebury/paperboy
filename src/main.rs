@@ -16,7 +16,12 @@ use lettre::{
     message::{Mailbox, Message, MultiPart, SinglePart, header::ContentType},
     transport::smtp::authentication::Credentials,
 };
-use mailman::{ErrorResponse, SendEmailRequest, SendEmailResponse};
+use mailman::{Attachment, ErrorResponse, SendEmailRequest, SendEmailResponse};
+use utoipa::{
+    Modify, OpenApi,
+    openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
+};
+use utoipa_swagger_ui::SwaggerUi;
 
 struct AppState {
     mailer: AsyncSmtpTransport<Tokio1Executor>,
@@ -33,6 +38,42 @@ enum Encryption {
     Tls,
     /// No TLS at all. Only sensible for a local relay in development.
     None,
+}
+
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "Mailman API",
+        description = "Send email through Mailman. Bearer authentication is required unless MAILMAN_REQUIRE_API_TOKEN is disabled."
+    ),
+    paths(health, send),
+    components(schemas(
+        Attachment,
+        SendEmailRequest,
+        SendEmailResponse,
+        ErrorResponse
+    )),
+    modifiers(&SecurityAddon),
+    tags((name = "mail", description = "Email delivery endpoints"))
+)]
+struct ApiDoc;
+
+struct SecurityAddon;
+
+impl Modify for SecurityAddon {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        if let Some(components) = openapi.components.as_mut() {
+            components.add_security_scheme(
+                "bearer_auth",
+                SecurityScheme::Http(
+                    HttpBuilder::new()
+                        .scheme(HttpAuthScheme::Bearer)
+                        .bearer_format("API token")
+                        .build(),
+                ),
+            );
+        }
+    }
 }
 
 #[tokio::main]
@@ -123,6 +164,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             post(send).route_layer(middleware::from_fn_with_state(state.clone(), require_token)),
         )
         .route("/health", get(health))
+        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
         .layer(middleware::from_fn(log_requests))
         .with_state(state);
 
@@ -138,6 +180,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+#[utoipa::path(
+    get,
+    path = "/health",
+    tag = "mail",
+    responses(
+        (status = 200, description = "Service is running", body = String, content_type = "text/plain")
+    )
+)]
 async fn health() -> &'static str {
     "ok"
 }
@@ -203,6 +253,19 @@ mod tests {
     }
 }
 
+#[utoipa::path(
+    post,
+    path = "/send",
+    tag = "mail",
+    request_body = SendEmailRequest,
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 200, description = "Email accepted and delivered by the SMTP relay", body = SendEmailResponse),
+        (status = 400, description = "Invalid request or email data", body = ErrorResponse),
+        (status = 401, description = "Missing or invalid bearer token", body = ErrorResponse),
+        (status = 502, description = "SMTP relay rejected the message", body = ErrorResponse)
+    )
+)]
 async fn send(
     State(state): State<Arc<AppState>>,
     Json(req): Json<SendEmailRequest>,

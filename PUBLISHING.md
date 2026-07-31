@@ -48,8 +48,8 @@ keeps `Dockerfile`, `dev.sh`, and `.github/` out of the published tarball — ru
 2. Commit the bump and tag it:
 
    ```sh
-   git commit -am "Release v0.1.0"
-   git tag v0.1.0
+   git commit -am "Release v0.2.0"
+   git tag v0.2.0
    git push && git push --tags
    ```
 
@@ -63,8 +63,8 @@ keeps `Dockerfile`, `dev.sh`, and `.github/` out of the published tarball — ru
    uploading, so a broken build never reaches crates.io. Add `--dry-run` to
    rehearse without uploading.
 
-Versions on crates.io are immutable — you cannot overwrite `0.1.0` once it is
-published. If you ship a bad release, `cargo yank --version 0.1.0` hides it from
+Versions on crates.io are immutable — you cannot overwrite `0.2.0` once it is
+published. If you ship a bad release, `cargo yank --version 0.2.0` hides it from
 new dependency resolution (existing `Cargo.lock`s keep working), then publish a
 fixed `0.1.1`.
 
@@ -80,7 +80,7 @@ With that in place, the release flow is just:
 
 ```sh
 # bump version in Cargo.toml, commit, then:
-git tag v0.1.0 && git push --tags
+git tag v0.2.0 && git push --tags
 ```
 
 ## After publishing

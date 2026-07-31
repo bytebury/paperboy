@@ -16,7 +16,7 @@ server keeps the SMTP credentials in one place; clients just make HTTP calls.
 
 ```toml
 [dependencies]
-mailman = "0.1"  # client by default; no need to disable anything
+mailman = "0.2"  # client by default; no need to disable anything
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -117,6 +117,15 @@ input, `401` for a bad/missing token, `502` if the upstream SMTP send fails).
 ### `GET /health`
 
 Unauthenticated liveness check; returns `ok`.
+
+## API documentation
+
+When the server is running, interactive Swagger documentation is available at
+<http://localhost:8080/swagger-ui/>. The raw OpenAPI document is served at
+<http://localhost:8080/api-docs/openapi.json>.
+
+Use Swagger's **Authorize** button to enter `MAILMAN_API_TOKEN` when token
+authentication is enabled.
 
 ## Configuration
 
